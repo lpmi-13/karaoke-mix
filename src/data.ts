@@ -150,16 +150,26 @@ export function browseSongs(
   );
 }
 
-export function getMatches(songs: Song[], source: Song, band: MatchBand): SongMatch[] {
+/**
+ * `uncertainty` is how far off the source tempo itself may be, in percent. Songs that
+ * close can't be told apart by tempo, so the more familiar ones come first.
+ */
+export function getMatches(
+  songs: Song[],
+  source: Pick<Song, "id" | "bpm">,
+  band: MatchBand,
+  uncertainty = 0,
+): SongMatch[] {
   const threshold = MATCH_THRESHOLDS[band];
+  const distance = (match: SongMatch) => Math.max(0, Math.abs(match.difference) - uncertainty);
   return songs
     .filter((song) => song.id !== source.id)
     .map((song) => ({ song, difference: (100 * (song.bpm - source.bpm)) / source.bpm }))
     .filter((match) => Math.abs(match.difference) <= threshold)
     .sort(
       (left, right) =>
-        Math.abs(left.difference) - Math.abs(right.difference) ||
-        right.song.tempoQuality - left.song.tempoQuality ||
+        distance(left) - distance(right) ||
+        (uncertainty ? 0 : right.song.tempoQuality - left.song.tempoQuality) ||
         left.song.listenerRank - right.song.listenerRank ||
         (left.song.id < right.song.id ? -1 : left.song.id > right.song.id ? 1 : 0),
     );

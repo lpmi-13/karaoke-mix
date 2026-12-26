@@ -4,6 +4,7 @@ import {
   Check,
   ChevronUp,
   CircleHelp,
+  Drum,
   Headphones,
   Library,
   Music2,
@@ -32,6 +33,8 @@ import {
   type Song,
   type SongMatch,
 } from "./data";
+import { TapTempo } from "./TapTempo";
+import { bandForReading, beatCounts, marginPercent, tappedBeat, tempoRange, type TappedBeat } from "./tempo";
 
 const BROWSE_PAGE_SIZE = 80;
 const SEARCH_PAGE_SIZE = 80;
@@ -41,13 +44,16 @@ const SEARCH_RESULTS_TRANSITION_MS = 672;
 const SEARCH_SCROLL_DURATION_MS = 864;
 const SEARCH_MOTION_CURVE = [0.22, 1, 0.36, 1] as const;
 
+/** What matches are found for: a song from the catalog, or a beat tapped out by hand. */
+type MatchSource = Song | TappedBeat;
+
 type SavedMatch = {
-  sourceId: string;
+  source: MatchSource;
   songId: string;
 };
 
 type SavedMatchGroup = {
-  source: Song;
+  source: MatchSource;
   matches: Song[];
 };
 
@@ -118,7 +124,19 @@ function genreLabel(value: string): string {
   return value.replace(/(^|[\s/-])\p{Letter}/gu, (match) => match.toLocaleUpperCase());
 }
 
-function tempoRelationship(song: Song, source: Song): string {
+function isTapped(source: MatchSource): source is TappedBeat {
+  return "kind" in source;
+}
+
+function sourceTitle(source: MatchSource): string {
+  return isTapped(source) ? "Your tapped beat" : source.title;
+}
+
+function sourceByline(source: MatchSource): string {
+  return isTapped(source) ? `Averaged from ${source.reading.taps} taps` : source.artist;
+}
+
+function tempoRelationship(song: Song, source: MatchSource): string {
   const difference = (100 * (song.bpm - source.bpm)) / source.bpm;
   if (Math.abs(difference) < 0.05) return "Same tempo as base";
   return `${Math.abs(difference).toFixed(1)}% ${difference > 0 ? "faster" : "slower"} than base`;
@@ -161,6 +179,11 @@ function Artwork({ song, size = "large" }: { song: Song; size?: "small" | "large
       <span className="artwork__initials">{initials}</span>
     </div>
   );
+}
+
+function SourceArtwork({ source }: { source: MatchSource }) {
+  if (!isTapped(source)) return <Artwork song={source} size="small" />;
+  return <span className="tapped-artwork" aria-hidden="true"><Drum size={22} /></span>;
 }
 
 function SongResult({
@@ -716,20 +739,23 @@ function MatchCard({
   saved,
   onToggle,
   band,
+  uncertainty,
 }: {
   match: SongMatch;
   index: number;
   saved: boolean;
   onToggle: () => void;
   band: MatchBand;
+  uncertainty: number;
 }) {
   const difference = match.difference;
   const tempoLabel = Math.abs(difference) <= 0.5
     ? "Exact band"
     : `${difference > 0 ? "+" : ""}${difference.toFixed(1)}% tempo`;
   const threshold = MATCH_THRESHOLDS[band];
+  const distance = Math.max(0, Math.abs(difference) - uncertainty);
   const score = Math.round(
-    70 * Math.max(0, 1 - Math.abs(difference) / Math.max(threshold, 0.5)) + 30 * match.song.tempoQuality,
+    70 * Math.max(0, 1 - distance / Math.max(threshold, 0.5)) + 30 * match.song.tempoQuality,
   );
 
   return (
@@ -793,12 +819,13 @@ function MySetDrawer({
   groups: SavedMatchGroup[];
   open: boolean;
   onClose: () => void;
-  onRemove: (sourceId: string, songId: string) => void;
+  onRemove: (source: MatchSource, songId: string) => void;
   onContinue: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const selectionCount = groups.reduce((count, group) => count + group.matches.length, 0);
+  const startedWith = groups.some((group) => isTapped(group.source)) ? "starting point" : "starting song";
 
   useEffect(() => {
     if (!open) return;
@@ -837,8 +864,8 @@ function MySetDrawer({
     }
   };
 
-  const removeMatch = (sourceId: string, songId: string) => {
-    onRemove(sourceId, songId);
+  const removeMatch = (source: MatchSource, songId: string) => {
+    onRemove(source, songId);
     window.requestAnimationFrame(() => {
       const nextRemoveButton = panelRef.current?.querySelector<HTMLButtonElement>(".set-list__item > button");
       (nextRemoveButton ?? closeButtonRef.current)?.focus();
@@ -867,7 +894,7 @@ function MySetDrawer({
             <p className="eyebrow"><Headphones size={14} /> Your selections</p>
             <h2 id="my-set-title">My set <span>{selectionCount}</span></h2>
             <p id="my-set-description">{selectionCount
-              ? `${selectionCount} saved ${selectionCount === 1 ? "song" : "songs"} from ${groups.length} starting ${groups.length === 1 ? "song" : "songs"}.`
+              ? `${selectionCount} saved ${selectionCount === 1 ? "song" : "songs"} from ${groups.length} ${startedWith}${groups.length === 1 ? "" : "s"}.`
               : "Build a shortlist of tempo matches to try."}</p>
           </div>
           <button ref={closeButtonRef} className="set-drawer__close" onClick={onClose} aria-label="Close my set">
@@ -887,11 +914,11 @@ function MySetDrawer({
                       <span>{group.matches.length} {group.matches.length === 1 ? "match" : "matches"}</span>
                     </div>
                     <header className="set-group__source">
-                      <Artwork song={group.source} size="small" />
+                      <SourceArtwork source={group.source} />
                       <div className="set-group__song">
                         <small>Started with</small>
-                        <strong id={headingId}>{group.source.title}</strong>
-                        <span>{group.source.artist}</span>
+                        <strong id={headingId}>{sourceTitle(group.source)}</strong>
+                        <span>{sourceByline(group.source)}</span>
                       </div>
                       <div className="set-group__tempo">
                         <strong>{group.source.bpm.toFixed(1)}</strong>
@@ -912,7 +939,7 @@ function MySetDrawer({
                             <strong>{song.bpm.toFixed(1)}</strong>
                             <span>EST. BPM</span>
                           </div>
-                          <button onClick={() => removeMatch(group.source.id, song.id)} aria-label={`Remove ${song.title} by ${song.artist} from my set`}>
+                          <button onClick={() => removeMatch(group.source, song.id)} aria-label={`Remove ${song.title} by ${song.artist} from my set`}>
                             <Trash2 size={16} />
                           </button>
                         </li>
@@ -941,7 +968,7 @@ function MySetDrawer({
 }
 
 function CatalogApp({ songs }: { songs: PreparedSong[] }) {
-  const [source, setSource] = useState<Song | null>(null);
+  const [source, setSource] = useState<MatchSource | null>(null);
   const [band, setBand] = useState<MatchBand>("exact");
   const [showAll, setShowAll] = useState(false);
   const [matchLimit, setMatchLimit] = useState(MATCH_PREVIEW_SIZE + MATCH_PAGE_SIZE);
@@ -961,7 +988,13 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
   const searchCloseTimerRef = useRef<number | null>(null);
   const cancelSearchScrollRef = useRef<(() => void) | null>(null);
   const cancelBackScrollRef = useRef<(() => void) | null>(null);
-  const matches = useMemo(() => source ? getMatches(songs, source, band) : [], [songs, source, band]);
+  const uncertainty = source && isTapped(source) ? marginPercent(source) : 0;
+  const matches = useMemo(
+    () => source ? getMatches(songs, source, band, uncertainty) : [],
+    [songs, source, band, uncertainty],
+  );
+  const catalogRange = useMemo(() => tempoRange(songs), [songs]);
+  const tappedCounts = source && isTapped(source) ? beatCounts(source.reading.bpm, catalogRange) : [];
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   const savedSongIds = useMemo(
     () => new Set(saved.map((entry) => entry.songId)),
@@ -970,12 +1003,11 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
   const savedGroups = useMemo(() => {
     const grouped = new Map<string, SavedMatchGroup>();
     for (const entry of saved) {
-      const sourceSong = songsById.get(entry.sourceId);
       const matchedSong = songsById.get(entry.songId);
-      if (!sourceSong || !matchedSong) continue;
-      const group = grouped.get(entry.sourceId);
+      if (!matchedSong) continue;
+      const group = grouped.get(entry.source.id);
       if (group) group.matches.push(matchedSong);
-      else grouped.set(entry.sourceId, { source: sourceSong, matches: [matchedSong] });
+      else grouped.set(entry.source.id, { source: entry.source, matches: [matchedSong] });
     }
     return Array.from(grouped.values());
   }, [saved, songsById]);
@@ -1080,16 +1112,20 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
     }, closeDelay);
   };
 
-  const chooseSong = (song: Song) => {
+  const chooseSource = (nextSource: MatchSource) => {
     const collapseDelay = searchExpanded && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? SEARCH_RESULTS_TRANSITION_MS
       : 0;
     collapseSearchResults(false);
-    setSource(song);
+    setSource(nextSource);
     window.setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       resultsRef.current?.focus({ preventScroll: true });
     }, collapseDelay + 100);
+  };
+  const matchTappedBeat = (beat: TappedBeat) => {
+    setBand(bandForReading(beat));
+    chooseSource(beat);
   };
   const showSearchResults = (query: string) => {
     if (searchCloseTimerRef.current !== null) {
@@ -1111,9 +1147,9 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
       });
     });
   };
-  const toggleSaved = (sourceId: string, songId: string) => setSaved((current) => {
+  const toggleSaved = (matchedTo: MatchSource, songId: string) => setSaved((current) => {
     const existingIndex = current.findIndex((entry) => entry.songId === songId);
-    if (existingIndex < 0) return [...current, { sourceId, songId }];
+    if (existingIndex < 0) return [...current, { source: matchedTo, songId }];
     return current.filter((_, index) => index !== existingIndex);
   });
   const closeSet = useCallback(() => setSetOpen(false), []);
@@ -1128,16 +1164,17 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
     if (showAll) matchResultsRef.current?.scrollTo({ top: 0 });
     setShowAll((current) => !current);
   };
-  const scrollToSearch = () => {
-    const searchWrap = document.getElementById("song-picker");
-    if (searchWrap) {
+  const startedFromTaps = source !== null && isTapped(source);
+  const scrollToStart = () => {
+    const start = document.getElementById(startedFromTaps ? "tap-tempo" : "song-picker");
+    if (start) {
       cancelBackScrollRef.current?.();
-      cancelBackScrollRef.current = animateScrollTo(searchWrap);
+      cancelBackScrollRef.current = animateScrollTo(start);
     }
-    // Move focus into the finder so keyboard users aren't stranded when the
-    // button hides itself once the search scrolls back into view.
+    // Move focus into the finder (or onto the tap pad) so keyboard users aren't
+    // stranded when the button hides itself once the search scrolls back into view.
     document
-      .querySelector<HTMLElement>(".search-box input, .genre-selection-box__current")
+      .querySelector<HTMLElement>(startedFromTaps ? ".tap-pad" : ".search-box input, .genre-selection-box__current")
       ?.focus({ preventScroll: true });
   };
 
@@ -1176,10 +1213,15 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
         <section className="hero">
           <div className="hero__glow hero__glow--one" /><div className="hero__glow hero__glow--two" />
           <div className="hero__copy">
-            <p className="eyebrow"><Sparkles size={14} /> Find lyrics that fit another song’s beat</p>
-            <h1>Mix lyrics from one song<br />into <em>another.</em></h1>
-            <p className="hero__intro">Search or browse {songs.length.toLocaleString()} recordings to choose the song you’re singing. We’ll find familiar tracks at a similar estimated tempo, so you can intersperse lyrics from one song into the other—from a single line to a whole verse.</p>
-            <SearchBox songs={songs} onSelect={chooseSong} onSearch={showSearchResults} />
+            <div className="hero__heading">
+              <p className="eyebrow"><Sparkles size={14} /> Find lyrics that fit another song’s beat</p>
+              <h1>Mix lyrics from one song<br />into <em>another.</em></h1>
+            </div>
+            <div className="hero__finder">
+              <p className="hero__intro">Search or browse {songs.length.toLocaleString()} recordings to choose the song you’re singing, or <a href="#tap-tempo">tap out its beat</a>. We’ll find familiar tracks at a similar estimated tempo, so you can mix in anything from a single line to a whole verse.</p>
+              <SearchBox songs={songs} onSelect={chooseSource} onSearch={showSearchResults} />
+            </div>
+            <TapTempo range={catalogRange} onMatch={matchTappedBeat} />
           </div>
         </section>
 
@@ -1188,16 +1230,33 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
           songs={songs}
           query={submittedQuery}
           expanded={searchExpanded}
-          onSelect={chooseSong}
+          onSelect={chooseSource}
           onClose={() => collapseSearchResults()}
         />
 
         {source && <section className="match-section" id="matches" ref={resultsRef} tabIndex={-1} aria-labelledby="matches-heading">
-          <div className="section-heading"><div><p className="eyebrow">Matched to your song</p><h2 id="matches-heading">Songs near <span>{source.bpm.toFixed(1)} estimated BPM</span></h2></div><button className="change-song" onClick={() => document.querySelector<HTMLInputElement>(".search-box input")?.focus()}><Search size={16} /> Change song</button></div>
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">{startedFromTaps ? "Matched to your taps" : "Matched to your song"}</p>
+              <h2 id="matches-heading">Songs near <span>{source.bpm.toFixed(1)} {startedFromTaps ? "BPM" : "estimated BPM"}</span></h2>
+            </div>
+            {startedFromTaps
+              ? <button className="change-song" onClick={scrollToStart}><Drum size={16} /> Tap again</button>
+              : <button className="change-song" onClick={() => document.querySelector<HTMLInputElement>(".search-box input")?.focus()}><Search size={16} /> Change song</button>}
+          </div>
           <div className="source-summary">
-            <Artwork song={source} size="small" /><div className="source-summary__title"><small>Your base song</small><strong>{source.title} <span>· {source.artist}</span></strong></div>
-            <div className="source-summary__fact"><small>Estimated tempo</small><strong>{source.bpm.toFixed(1)} BPM</strong></div>
-            <div className="source-summary__fact"><small>Tempo quality</small><strong>{Math.round(source.tempoQuality * 100)}%</strong></div>
+            <SourceArtwork source={source} /><div className="source-summary__title"><small>{startedFromTaps ? "Your starting point" : "Your base song"}</small><strong>{sourceTitle(source)} <span>· {sourceByline(source)}</span></strong></div>
+            {isTapped(source) ? (
+              <>
+                <div className="source-summary__fact"><small>Tapped tempo</small><strong>{source.reading.bpm.toFixed(1)} BPM</strong></div>
+                <div className="source-summary__fact"><small>Give or take</small><strong>{source.reading.margin.toFixed(1)} BPM</strong></div>
+              </>
+            ) : (
+              <>
+                <div className="source-summary__fact"><small>Estimated tempo</small><strong>{source.bpm.toFixed(1)} BPM</strong></div>
+                <div className="source-summary__fact"><small>Tempo quality</small><strong>{Math.round(source.tempoQuality * 100)}%</strong></div>
+              </>
+            )}
             <CountIn bpm={source.bpm} />
           </div>
 
@@ -1207,8 +1266,25 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
               <button className={band === "close" ? "active" : ""} aria-pressed={band === "close"} onClick={() => setBand("close")}>Flexible <span>±2%</span></button>
               <button className={band === "exploratory" ? "active" : ""} aria-pressed={band === "exploratory"} onClick={() => setBand("exploratory")}>Explore <span>±5%</span></button>
             </div>
+            {isTapped(source) && tappedCounts.length > 1 && (
+              <div className="segmented" role="group" aria-label="How to count your taps">
+                {tappedCounts.map(({ multiplier, label, bpm }) => {
+                  const counted = tappedBeat(source.reading, multiplier);
+                  return (
+                    <button
+                      key={multiplier}
+                      className={counted.id === source.id ? "active" : ""}
+                      aria-pressed={counted.id === source.id}
+                      onClick={() => setSource(counted)}
+                    >
+                      {label} <span>{bpm.toFixed(1)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <div className="results-meta"><p aria-live="polite" aria-atomic="true"><strong>{matches.length}</strong> tempo matches in {songs.length.toLocaleString()} songs</p><span><CircleHelp size={14} /> Sorted by BPM difference, quality, then familiarity</span></div>
+          <div className="results-meta"><p aria-live="polite" aria-atomic="true"><strong>{matches.length}</strong> tempo matches in {songs.length.toLocaleString()} songs</p><span><CircleHelp size={14} /> {startedFromTaps ? "Familiar songs first, within the give or take of your taps" : "Sorted by BPM difference, quality, then familiarity"}</span></div>
 
           {previewMatches.length ? (
             <div
@@ -1219,7 +1295,7 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
               aria-label="Tempo matches"
             >
               <div className="match-grid">
-                {previewMatches.map((match, index) => <MatchCard key={match.song.id} match={match} index={index} saved={savedSongIds.has(match.song.id)} onToggle={() => toggleSaved(source.id, match.song.id)} band={band} />)}
+                {previewMatches.map((match, index) => <MatchCard key={match.song.id} match={match} index={index} saved={savedSongIds.has(match.song.id)} onToggle={() => toggleSaved(source, match.song.id)} band={band} uncertainty={uncertainty} />)}
               </div>
               {matches.length > MATCH_PREVIEW_SIZE && (
                 <div
@@ -1235,8 +1311,9 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
                           match={match}
                           index={index + MATCH_PREVIEW_SIZE}
                           saved={savedSongIds.has(match.song.id)}
-                          onToggle={() => toggleSaved(source.id, match.song.id)}
+                          onToggle={() => toggleSaved(source, match.song.id)}
                           band={band}
+                          uncertainty={uncertainty}
                         />
                       ))}
                     </div>
@@ -1245,7 +1322,7 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
                 </div>
               )}
             </div>
-          ) : <div className="no-matches"><Music2 size={28} /><h3>No songs in this tempo band</h3><p>Widen the range or choose another base song.</p></div>}
+          ) : <div className="no-matches"><Music2 size={28} /><h3>No songs in this tempo band</h3><p>{startedFromTaps ? "Widen the range, or tap the beat again." : "Widen the range or choose another base song."}</p></div>}
           {matches.length > MATCH_PREVIEW_SIZE && (
             <button
               className="show-more"
@@ -1261,7 +1338,7 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
 
         <section className="how-section" id="how-it-works">
           <div className="how-section__intro"><p className="eyebrow">How it works</p><h2>One catalog.<br />Three tempo bands.</h2><p>Every BPM is an automatic estimate. Similar tempo is a useful starting point, not a promise that two songs will work musically.</p></div>
-          <div className="steps"><article><span>01</span><Search size={21} /><h3>Pick a recording</h3><p>Search directly, or browse a genre ordered by song or artist.</p></article><article><span>02</span><SlidersHorizontal size={21} /><h3>Choose a range</h3><p>Compare exact, flexible, or exploratory BPM bands.</p></article><article><span>03</span><WandSparkles size={21} /><h3>Try the timing</h3><p>Use the count-in, then decide with your own ears.</p></article></div>
+          <div className="steps"><article><span>01</span><Search size={21} /><h3>Pick a song or a beat</h3><p>Search, browse a genre, or tap along to a song in your head.</p></article><article><span>02</span><SlidersHorizontal size={21} /><h3>Choose a range</h3><p>Compare exact, flexible, or exploratory BPM bands.</p></article><article><span>03</span><WandSparkles size={21} /><h3>Try the timing</h3><p>Use the count-in, then decide with your own ears.</p></article></div>
         </section>
       </main>
 
@@ -1269,8 +1346,8 @@ function CatalogApp({ songs }: { songs: PreparedSong[] }) {
         <button
           className={`back-to-search ${backToSearchVisible && !setOpen ? "back-to-search--visible" : ""}`}
           style={setButtonOffset ? { bottom: setButtonOffset.top, right: setButtonOffset.right } : undefined}
-          onClick={scrollToSearch}
-          aria-label="Scroll back to search"
+          onClick={scrollToStart}
+          aria-label={startedFromTaps ? "Scroll back to the tap pad" : "Scroll back to search"}
           aria-hidden={!(backToSearchVisible && !setOpen)}
           inert={!(backToSearchVisible && !setOpen)}
         >
