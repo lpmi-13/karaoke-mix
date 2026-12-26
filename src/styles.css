@@ -35,6 +35,8 @@ a { color: inherit; text-decoration: none; }
 a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--violet) !important; outline-offset: 3px; }
 .search-box:focus-within, .genre-selection-box:focus-within { border-color: var(--violet); }
 
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .scroll-region { overscroll-behavior-y: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
 .scroll-region::-webkit-scrollbar { width: 10px; height: 10px; }
 .scroll-region::-webkit-scrollbar-track { border-radius: 999px; background: var(--scrollbar-track); }
@@ -150,12 +152,15 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .hero__glow { position: absolute; border-radius: 50%; filter: blur(3px); opacity: .5; pointer-events: none; }
 .hero__glow--one { width: 500px; height: 500px; right: -180px; top: -170px; background: radial-gradient(circle, rgba(117,80,255,.18), transparent 68%); }
 .hero__glow--two { width: 350px; height: 350px; left: -240px; bottom: -100px; background: radial-gradient(circle, rgba(255,94,110,.11), transparent 69%); }
-.hero__copy { position: relative; z-index: 4; width: min(940px, 100%); }
+.hero__copy { position: relative; z-index: 4; width: 100%; display: grid; grid-template-columns: minmax(0, 590fr) minmax(0, 510fr); column-gap: clamp(36px, 6vw, 84px); row-gap: 34px; }
+.hero__heading { grid-column: 1 / -1; }
 .eyebrow { margin: 0 0 18px; color: var(--acid); text-transform: uppercase; letter-spacing: 2.1px; font-weight: 700; font-size: 11px; display: flex; align-items: center; gap: 7px; }
 .hero h1 { margin: 0; font: 800 clamp(54px, 6vw, 82px)/.99 "Manrope", sans-serif; letter-spacing: -5.4px; }
 .hero h1 em { position: relative; color: var(--coral); font-style: normal; }
 .hero h1 em::after { content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 8px; background: url("data:image/svg+xml,%3Csvg width='220' height='10' viewBox='0 0 220 10' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 7C49 2 144 1 218 4' stroke='%23ff6e67' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat; opacity: .7; }
-.hero__intro { max-width: 720px; margin: 30px 0 31px; color: #bbbaca; font-size: 18px; line-height: 1.65; }
+.hero__intro { max-width: 720px; margin: 0 0 31px; color: #bbbaca; font-size: 18px; line-height: 1.65; }
+
+.hero__intro a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--coral); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
 .search-wrap { width: min(590px, 100%); position: relative; z-index: 20; }
 .finder-label { margin: 0 0 9px; color: #8f90a5; text-transform: uppercase; letter-spacing: 1.5px; font-size: 10px; font-weight: 700; }
@@ -236,6 +241,32 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .catalog-search-results__empty strong { color: white; font-size: 15px; }
 .catalog-search-results__empty span { font-size: 12px; }
 
+/* The tap pad. Coral is only an accent on text elsewhere, so a solid slab of it reads
+   as its own thing: a drum pad with a visible side that sinks when it is struck. */
+.tap-tempo { --pad-ink: #1b0a14; --pad-side: #b3403f; min-width: 0; scroll-margin-top: 24px; }
+.tap-tempo h2 { margin: 0 0 16px; font: 700 21px/1.3 "Manrope", sans-serif; letter-spacing: -.6px; }
+.tap-pad { width: 100%; min-height: 262px; padding: 24px 26px 20px; border: 0; border-radius: 24px; background: var(--coral); color: var(--pad-ink); box-shadow: 0 10px 0 var(--pad-side), 0 34px 56px rgba(0,0,0,.42); display: flex; flex-direction: column; align-items: stretch; text-align: left; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .11s ease-out, box-shadow .11s ease-out, background .11s ease-out; }
+.tap-pad:hover { background: #ff7b74; }
+.tap-pad--pressed, .tap-pad--pressed:hover { background: #ff8d86; box-shadow: 0 2px 0 var(--pad-side), 0 14px 26px rgba(0,0,0,.42); transform: translateY(8px); transition-duration: 0s; }
+.tap-pad__headline { display: flex; align-items: baseline; gap: 10px; font: 800 clamp(68px, 7vw, 92px)/1 "Manrope", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.055em; }
+.tap-pad__headline small { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+.tap-pad__detail { min-height: 42px; margin-top: 16px; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.tap-staff { width: 100%; height: auto; margin-top: auto; display: block; overflow: visible; }
+.tap-staff__line { stroke: currentColor; stroke-width: 1.5; opacity: .6; }
+.tap-staff__clef { stroke: currentColor; stroke-width: 4.5; }
+.tap-staff__note { fill: currentColor; stroke: currentColor; stroke-width: 2; transition: transform .16s ease-out; }
+.tap-staff__note--open { fill: var(--coral); }
+.tap-tempo__actions { margin-top: 28px; display: flex; align-items: center; gap: 8px; }
+.tap-tempo__actions button { min-height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.tap-tempo__find { flex: 1; padding: 0 18px; border: 1px solid var(--acid); background: var(--acid); color: #111321; font-variant-numeric: tabular-nums; }
+.tap-tempo__find:hover:enabled { background: #d8ff92; }
+.tap-tempo__reset { padding: 0 14px; border: 1px solid transparent; background: transparent; color: #bbbccc; }
+.tap-tempo__reset:hover:enabled { color: white; }
+.tap-tempo__actions button:disabled { border-color: var(--line); background: transparent; color: #7c7d92; cursor: default; }
+.tap-tempo__actions .tap-tempo__reset:disabled { visibility: hidden; }
+.tap-tempo__note { min-height: 42px; margin: 14px 0 0; color: #bbbaca; font-size: 14px; line-height: 1.5; }
+.tapped-artwork { width: 44px; height: 44px; flex: none; border-radius: 8px; background: var(--coral); color: #1b0a14; display: grid; place-items: center; }
+
 .artwork { position: relative; flex: none; overflow: hidden; border-radius: 10px; background: linear-gradient(145deg, var(--art-a), var(--art-b)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
 .artwork--large { width: 78px; height: 78px; }
 .artwork--small { width: 44px; height: 44px; border-radius: 8px; }
@@ -268,7 +299,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .beat-dots i.active { background: var(--acid); transform: scale(1.6); }
 @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(201,255,105,.3); } to { box-shadow: 0 0 0 6px rgba(201,255,105,0); } }
 
-.match-toolbar { margin: 24px 0 18px; display: flex; justify-content: space-between; align-items: center; }
+.match-toolbar { margin: 24px 0 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .segmented { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--control-line); border-radius: 11px; background: #0d0f20; }
 .segmented button { border: 0; border-radius: 8px; padding: 9px 13px; background: transparent; color: #898a9e; font-size: 11px; font-weight: 600; cursor: pointer; }
 .segmented button span { margin-left: 4px; color: #afb0c0; font-weight: 400; }
@@ -337,7 +368,8 @@ footer p a { color: #c5bcff; text-decoration: underline; text-underline-offset: 
 
 @media (max-width: 980px) {
   .hero { padding-top: 65px; text-align: center; }
-  .hero__copy { margin: 0 auto; }
+  .hero__copy { max-width: 940px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); row-gap: 30px; }
+  .tap-tempo { width: min(590px, 100%); margin: 16px auto 0; }
   .hero__intro { margin-left: auto; margin-right: auto; }
   .search-wrap { margin: 0 auto; text-align: left; }
   .search-assists { justify-content: center; }
@@ -367,6 +399,11 @@ footer p a { color: #c5bcff; text-decoration: underline; text-underline-offset: 
   .hero h1 { font-size: clamp(44px, 14vw, 62px); letter-spacing: -3.5px; }
   .hero__intro { font-size: 15px; }
   .finder-label { text-align: center; }
+  .tap-tempo h2 { font-size: 19px; }
+  .tap-pad { min-height: 236px; padding: 20px 20px 16px; border-radius: 20px; }
+  /* Always stacked: wrapping would depend on the label, and move the pad mid-count. */
+  .tap-tempo__actions { flex-direction: column; align-items: stretch; }
+  .tap-tempo__find { flex: none; }
   .finder-tabs button { min-height: 43px; padding: 0 10px; font-size: 12px; }
   .search-box, .genre-selection-box { height: 60px; }
   .search-results { top: 59px; }

@@ -27,6 +27,15 @@ The audit covers the loading and error states, initial song finder, search sugge
 - Added a consistent high-visibility focus indicator and preserved reduced-motion support.
 - Prevented hidden/collapsed controls and modal background content from entering the accessibility tree or tab order.
 
+## Tap pad
+
+Added after the audit above, with the same automated checks in its reading, results, and saved-set states.
+
+- Works by mouse, touch, Space, Enter, and the synthetic clicks sent by screen readers and voice control. Holding a key down counts as one tap.
+- Readings are announced once tapping stops for a second, not on every tap.
+- A touch that turns into a page scroll doesn't count as a tap.
+- The notation on the pad is decorative. The tempo and its margin are always given as text.
+
 ## Regression checks
 
 Run:

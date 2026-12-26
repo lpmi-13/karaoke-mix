@@ -5,6 +5,10 @@ catalog, searches it locally, and compares automatic BPM estimates in exact
 (±0.5%), flexible (±2%), and exploratory (±5%) bands. It does not fetch music
 metadata at runtime or host audio, lyrics, artwork, or provider media.
 
+For a song you can hear in your head but can't name, tap its beat on the pad
+beside the search box and match against that instead (see
+[Tapping a beat](#tapping-a-beat)).
+
 The repository also contains the reproducible offline pipeline that builds the
 50,000-song catalog described in `SONG_PICK_PLAN.md`.
 
@@ -29,6 +33,26 @@ gzip for JSON responses.
 security headers to every Netlify response. The policy retains the existing
 Google Fonts stylesheet; self-host those font files before removing the Google
 style and font origins from the policy.
+
+## Tapping a beat
+
+Nobody taps perfectly evenly, so `src/tempo.ts` fits a steady beat to the taps
+rather than averaging the gaps between them:
+
+1. The median gap gives a first guess that one bad gap can't move.
+2. That guess numbers the taps, so a missed beat leaves a hole and an extra tap is
+   left out. Neither shifts the taps that follow.
+3. The beat length is the median slope over every pair of taps (Theil–Sen), so a few
+   badly placed taps can't drag it off.
+
+The last 24 taps count, and a three-second pause starts a new count. Each reading
+carries a "give or take" margin meant to hold about 95% of the time. The margin picks
+the starting match band, and songs inside it are ranked by familiarity, because the
+taps can't tell their tempos apart.
+
+A tapped tempo outside the catalog's range is matched at half or double time. When
+more than one count lands inside the range, the results offer a switch, because tempo
+detectors and people often disagree about which pulse is the beat.
 
 ## Build the catalog
 
@@ -127,8 +151,9 @@ npm run test:e2e
 The tests cover automatic tempo scoring and octave ambiguity, deterministic
 selection and flexible-match density, catalog validation, catalog loading,
 ranked title/artist search, genre browsing, title/artist browse ordering, all
-three tempo thresholds, stable ordering, source-song exclusion, and the visible
-load-error state.
+three tempo thresholds, stable ordering, source-song exclusion, the visible
+load-error state, tempo readings from uneven, missed, and extra taps, and the tap pad
+by mouse, touch, keyboard, and assistive technology.
 
 ## Accuracy and data credits
 
